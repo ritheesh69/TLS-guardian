@@ -1,0 +1,1367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TLS Guardian — Certificate Security Scanner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:        #050A0E;
+    --surface:   #0C1620;
+    --surface2:  #111E2A;
+    --border:    #1A2E40;
+    --accent:    #00D4FF;
+    --accent2:   #0095B3;
+    --text:      #E8F4F8;
+    --muted:     #4A7A94;
+    --high:      #FF4B4B;
+    --high-bg:   #1A0A0A;
+    --med:       #FFB84D;
+    --med-bg:    #1A1200;
+    --low:       #4DFF91;
+    --low-bg:    #001A0D;
+    --mono:      'Space Mono', monospace;
+    --display:   'Syne', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--display);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Grid background ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none; z-index: 0;
+  }
+
+  /* ── Glow orb ── */
+  body::after {
+    content: '';
+    position: fixed;
+    top: -200px; left: 50%; transform: translateX(-50%);
+    width: 600px; height: 400px;
+    background: radial-gradient(ellipse, rgba(0,212,255,0.07) 0%, transparent 70%);
+    pointer-events: none; z-index: 0;
+  }
+
+  /* ── Header ── */
+  header {
+    position: relative; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 24px 48px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(5,10,14,0.8);
+    backdrop-filter: blur(12px);
+  }
+
+  .logo {
+    display: flex; align-items: center; gap: 12px;
+  }
+
+  .logo-icon {
+    width: 36px; height: 36px;
+    border: 1.5px solid var(--accent);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+    box-shadow: 0 0 12px rgba(0,212,255,0.3);
+  }
+
+  .logo-icon svg { width: 18px; height: 18px; }
+
+  .logo-text {
+    font-size: 18px; font-weight: 800;
+    letter-spacing: -0.5px;
+    color: var(--text);
+  }
+
+  .logo-text span { color: var(--accent); }
+
+  .header-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+    border: 1px solid var(--accent2);
+    padding: 4px 12px;
+    border-radius: 20px;
+    background: rgba(0,212,255,0.05);
+    letter-spacing: 1px;
+  }
+
+  /* ── Main layout ── */
+  main {
+    position: relative; z-index: 1;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 48px 24px 80px;
+  }
+
+  /* ── Hero ── */
+  .hero {
+    text-align: center;
+    margin-bottom: 48px;
+    animation: fadeUp 0.6s ease both;
+  }
+
+  .hero-eyebrow {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 16px;
+  }
+
+  .hero h1 {
+    font-size: clamp(28px, 5vw, 46px);
+    font-weight: 800;
+    letter-spacing: -1.5px;
+    line-height: 1.1;
+    margin-bottom: 14px;
+  }
+
+  .hero h1 em {
+    font-style: normal;
+    color: var(--accent);
+  }
+
+  .hero p {
+    font-size: 15px;
+    color: var(--muted);
+    max-width: 480px;
+    margin: 0 auto;
+    line-height: 1.7;
+  }
+
+  /* ── Scan input ── */
+  .scan-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    margin-bottom: 32px;
+    animation: fadeUp 0.6s 0.1s ease both;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .scan-box::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.4;
+  }
+
+  .input-wrap {
+    display: flex; gap: 12px;
+  }
+
+  .url-input {
+    flex: 1;
+    padding: 14px 20px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .url-input::placeholder { color: var(--muted); }
+
+  .url-input:focus {
+    border-color: var(--accent2);
+    box-shadow: 0 0 0 3px rgba(0,212,255,0.08);
+  }
+
+  .btn-scan {
+    padding: 14px 32px;
+    background: var(--accent);
+    color: var(--bg);
+    border: none;
+    border-radius: 10px;
+    font-family: var(--display);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 0.5px;
+    transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+    white-space: nowrap;
+    box-shadow: 0 0 20px rgba(0,212,255,0.2);
+  }
+
+  .btn-scan:hover {
+    background: #33DDFF;
+    box-shadow: 0 0 30px rgba(0,212,255,0.4);
+  }
+
+  .btn-scan:active { transform: scale(0.97); }
+
+  .btn-scan:disabled {
+    opacity: 0.5; cursor: not-allowed;
+    transform: none;
+  }
+
+  /* ── Loader ── */
+  #loader {
+    display: none;
+    text-align: center;
+    padding: 40px;
+    animation: fadeUp 0.3s ease both;
+  }
+
+  .loader-ring {
+    width: 48px; height: 48px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    margin: 0 auto 16px;
+    animation: spin 0.8s linear infinite;
+  }
+
+  .loader-text {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent);
+    letter-spacing: 2px;
+  }
+
+  .loader-sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+
+  /* ── Results ── */
+  #resultSection { display: none; animation: fadeUp 0.5s ease both; }
+
+  /* Risk banner */
+  .risk-banner {
+    border-radius: 14px;
+    padding: 28px 32px;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 20px;
+    border: 1px solid;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .risk-banner::after {
+    content: '';
+    position: absolute; right: -20px; top: 50%; transform: translateY(-50%);
+    width: 120px; height: 120px;
+    border-radius: 50%;
+    opacity: 0.06;
+  }
+
+  .risk-banner.high  { background: var(--high-bg); border-color: rgba(255,75,75,0.3); }
+  .risk-banner.high::after  { background: var(--high); }
+  .risk-banner.medium { background: var(--med-bg); border-color: rgba(255,184,77,0.3); }
+  .risk-banner.medium::after { background: var(--med); }
+  .risk-banner.low   { background: var(--low-bg); border-color: rgba(77,255,145,0.3); }
+  .risk-banner.low::after  { background: var(--low); }
+
+  .risk-left { display: flex; align-items: center; gap: 20px; }
+
+  .risk-num {
+    font-size: 64px;
+    font-weight: 800;
+    letter-spacing: -3px;
+    line-height: 1;
+  }
+
+  .risk-banner.high   .risk-num { color: var(--high); }
+  .risk-banner.medium .risk-num { color: var(--med); }
+  .risk-banner.low    .risk-num { color: var(--low); }
+
+  .risk-info { display: flex; flex-direction: column; gap: 4px; }
+
+  .risk-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .risk-level-text {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+  }
+
+  .risk-banner.high   .risk-level-text { color: var(--high); }
+  .risk-banner.medium .risk-level-text { color: var(--med); }
+  .risk-banner.low    .risk-level-text { color: var(--low); }
+
+  .risk-url {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  /* Meter bar */
+  .risk-meter-wrap { flex: 1; min-width: 160px; }
+  .risk-meter-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .risk-meter-track {
+    height: 6px;
+    background: rgba(255,255,255,0.06);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .risk-meter-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 1s cubic-bezier(0.4,0,0.2,1);
+  }
+
+  .risk-banner.high   .risk-meter-fill { background: var(--high); }
+  .risk-banner.medium .risk-meter-fill { background: var(--med); }
+  .risk-banner.low    .risk-meter-fill { background: var(--low); }
+
+  /* ── Detail grid ── */
+  .detail-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  @media (max-width: 600px) { .detail-grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 22px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .card-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+
+  /* Cert info card */
+  .cert-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+
+  .cert-row:last-child { border-bottom: none; }
+
+  .cert-key { color: var(--muted); }
+
+  .cert-val {
+    font-family: var(--mono);
+    color: var(--text);
+    font-size: 12px;
+    text-align: right;
+    max-width: 60%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cert-val.warn { color: var(--med); }
+  .cert-val.bad  { color: var(--high); }
+  .cert-val.good { color: var(--low); }
+
+  /* Expiry card */
+  .expiry-big {
+    font-size: 20px;
+    font-weight: 700;
+    margin-bottom: 4px;
+    letter-spacing: -0.5px;
+  }
+
+  .expiry-sub {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .expiry-countdown {
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+
+  .countdown-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    animation: pulse-dot 1.5s infinite;
+    flex-shrink: 0;
+  }
+
+  /* Issues card */
+  .issue-list { list-style: none; }
+
+  .issue-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .issue-item:last-child { border-bottom: none; }
+
+  .issue-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--high);
+    margin-top: 5px;
+    flex-shrink: 0;
+  }
+
+  /* Recommendations card */
+  .rec-list { list-style: none; }
+
+  .rec-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--low);
+  }
+
+  .rec-item:last-child { border-bottom: none; }
+
+  .rec-check {
+    font-size: 12px;
+    color: var(--low);
+    margin-top: 2px;
+    flex-shrink: 0;
+  }
+
+  /* ── Action buttons ── */
+  .action-row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 32px;
+  }
+
+  .btn-report {
+    flex: 1;
+    padding: 14px 24px;
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid var(--accent2);
+    border-radius: 10px;
+    font-family: var(--display);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s, box-shadow 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 200px;
+  }
+
+  .btn-report:hover {
+    background: rgba(0,212,255,0.06);
+    box-shadow: 0 0 16px rgba(0,212,255,0.1);
+  }
+
+  .btn-new {
+    flex: 1;
+    padding: 14px 24px;
+    background: var(--surface2);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-family: var(--display);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+    min-width: 160px;
+  }
+
+  .btn-new:hover { background: var(--surface); color: var(--text); }
+
+  /* ── History table ── */
+  .history-section {
+    animation: fadeUp 0.5s 0.1s ease both;
+  }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .section-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .history-table-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  thead { background: var(--surface2); }
+
+  th {
+    padding: 12px 16px;
+    text-align: left;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--muted);
+    text-transform: uppercase;
+    font-weight: 400;
+    border-bottom: 1px solid var(--border);
+  }
+
+  td {
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    font-size: 13px;
+  }
+
+  tr:last-child td { border-bottom: none; }
+
+  tr:hover td { background: rgba(255,255,255,0.015); }
+
+  .badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+  }
+
+  .badge.high   { background: rgba(255,75,75,0.12); color: var(--high); border: 1px solid rgba(255,75,75,0.25); }
+  .badge.medium { background: rgba(255,184,77,0.12); color: var(--med); border: 1px solid rgba(255,184,77,0.25); }
+  .badge.low    { background: rgba(77,255,145,0.12); color: var(--low); border: 1px solid rgba(77,255,145,0.25); }
+
+  .empty-history {
+    text-align: center;
+    padding: 32px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* ── Animations ── */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(-8px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+
+  .issue-item, .rec-item {
+    animation: slideIn 0.3s ease both;
+  }
+
+  /* Stagger children */
+  .issue-item:nth-child(1), .rec-item:nth-child(1) { animation-delay: 0.05s; }
+  .issue-item:nth-child(2), .rec-item:nth-child(2) { animation-delay: 0.10s; }
+  .issue-item:nth-child(3), .rec-item:nth-child(3) { animation-delay: 0.15s; }
+  .issue-item:nth-child(4), .rec-item:nth-child(4) { animation-delay: 0.20s; }
+/* ── Scanner Animation ── */
+  #scannerBox {
+    display: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px 28px;
+    margin-bottom: 24px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  #scannerBox::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    animation: scanLine 2s linear infinite;
+  }
+
+  @keyframes scanLine {
+    0%   { opacity: 0.2; }
+    50%  { opacity: 1; }
+    100% { opacity: 0.2; }
+  }
+
+  .scanner-inner {
+    display: flex;
+    gap: 28px;
+    align-items: center;
+  }
+
+  /* Radar */
+  .radar-wrap {
+    flex-shrink: 0;
+    width: 90px; height: 90px;
+    position: relative;
+  }
+
+  .radar-circle {
+    position: absolute; inset: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(0,212,255,0.15);
+  }
+
+  .radar-circle:nth-child(2) { inset: 15px; }
+  .radar-circle:nth-child(3) { inset: 30px; }
+
+  .radar-sweep {
+    position: absolute; inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg, transparent 270deg, rgba(0,212,255,0.5) 360deg);
+    animation: sweep 1.8s linear infinite;
+  }
+
+  .radar-dot {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+  }
+
+  @keyframes sweep {
+    to { transform: rotate(360deg); }
+  }
+
+  /* Terminal log */
+  .scan-log {
+    flex: 1;
+    font-family: var(--mono);
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .scan-log-title {
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .log-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    opacity: 0;
+    transform: translateX(-6px);
+    transition: opacity 0.3s ease, transform 0.3s ease, color 0.3s ease;
+  }
+
+  .log-line.active {
+    opacity: 1;
+    transform: translateX(0);
+    color: var(--accent);
+  }
+
+  .log-line.done {
+    opacity: 0.6;
+    transform: translateX(0);
+    color: var(--low);
+  }
+
+  .log-icon { font-size: 11px; width: 14px; text-align: center; }
+
+  /* Progress bar */
+  .scan-progress-wrap {
+    margin-top: 16px;
+    background: rgba(255,255,255,0.04);
+    border-radius: 4px;
+    height: 3px;
+    overflow: hidden;
+  }
+
+  .scan-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent2), var(--accent));
+    border-radius: 4px;
+    width: 0%;
+    transition: width 0.4s ease;
+  }
+  /* ── Footer ── */
+  footer {
+    position: relative; z-index: 1;
+    text-align: center;
+    padding: 24px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+    letter-spacing: 1px;
+  }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#00D4FF" stroke-width="2" stroke-linecap="round">
+        <rect x="3" y="11" width="18" height="11" rx="2"/>
+        <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+      </svg>
+    </div>
+    <div class="logo-text">TLS<span>Guardian</span></div>
+  </div>
+  <div class="header-badge">SECURITY SCANNER v1.0</div>
+</header>
+
+<!-- Main -->
+<main>
+
+  <!-- Hero -->
+  <div class="hero">
+    <div class="hero-eyebrow">Certificate Intelligence System</div>
+    <h1>Detect <em>TLS vulnerabilities</em><br>before they strike</h1>
+    <p>Deep certificate analysis with risk scoring, chain validation, and actionable remediation steps.</p>
+  </div>
+
+  <!-- Scan input -->
+  <div class="scan-box">
+    <div class="input-wrap">
+      <input
+        class="url-input"
+        type="text"
+        id="urlInput"
+        placeholder="example.com"
+        onkeydown="if(event.key==='Enter') scanSite()"
+      />
+      <button class="btn-scan" id="scanBtn" onclick="scanSite()">Scan →</button>
+    </div>
+  </div>
+
+ <!-- Scanner Box -->
+  <div id="scannerBox">
+    <div class="scanner-inner">
+      <div class="radar-wrap">
+        <div class="radar-circle"></div>
+        <div class="radar-circle"></div>
+        <div class="radar-circle"></div>
+        <div class="radar-sweep"></div>
+        <div class="radar-dot"></div>
+      </div>
+      <div class="scan-log">
+        <div class="scan-log-title">🔍 Scanning Target</div>
+        <div class="log-line" id="log0"><span class="log-icon">⬡</span> Resolving hostname...</div>
+        <div class="log-line" id="log1"><span class="log-icon">⬡</span> Initiating TLS handshake...</div>
+        <div class="log-line" id="log2"><span class="log-icon">⬡</span> Fetching certificate chain...</div>
+        <div class="log-line" id="log3"><span class="log-icon">⬡</span> Parsing cryptographic fields...</div>
+        <div class="log-line" id="log4"><span class="log-icon">⬡</span> Running security analysis...</div>
+        <div class="log-line" id="log5"><span class="log-icon">⬡</span> Calculating risk score...</div>
+      </div>
+    </div>
+    <div class="scan-progress-wrap">
+      <div class="scan-progress-fill" id="scanProgress"></div>
+    </div>
+  </div>
+  <!-- Results -->
+  <div id="resultSection">
+
+    <!-- Risk banner -->
+    <div class="risk-banner" id="riskBanner">
+      <div class="risk-left">
+        <div class="risk-num" id="riskNum">0</div>
+        <div class="risk-info">
+          <div class="risk-label">Risk Score</div>
+          <div class="risk-level-text" id="riskLevelText">—</div>
+          <div class="risk-url" id="riskUrl">—</div>
+        </div>
+      </div>
+      <div class="risk-meter-wrap">
+        <div class="risk-meter-label">THREAT LEVEL</div>
+        <div class="risk-meter-track">
+          <div class="risk-meter-fill" id="riskFill" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Detail cards grid -->
+    <div class="detail-grid">
+
+      <!-- Certificate info -->
+      <div class="card">
+        <div class="card-title">Certificate Details</div>
+        <div class="cert-row">
+          <span class="cert-key">Issuer</span>
+          <span class="cert-val" id="cIssuer">—</span>
+        </div>
+        <div class="cert-row">
+          <span class="cert-key">Signature</span>
+          <span class="cert-val" id="cSig">—</span>
+        </div>
+        <div class="cert-row">
+          <span class="cert-key">TLS Version</span>
+          <span class="cert-val" id="cTls">—</span>
+        </div>
+        <div class="cert-row">
+          <span class="cert-key">Trust Status</span>
+          <span class="cert-val" id="cTrust">—</span>
+        </div>
+      </div>
+
+      <!-- Expiry -->
+      <div class="card">
+        <div class="card-title">Certificate Expiry</div>
+        <div class="expiry-big" id="cExpiry">—</div>
+        <div class="expiry-sub" id="cExpirySub">—</div>
+        <div class="expiry-countdown" id="expiryCountdown">
+          <div class="countdown-dot" id="countdownDot"></div>
+          <span id="countdownText" style="font-family:var(--mono);font-size:12px;color:var(--muted)">—</span>
+        </div>
+      </div>
+
+      <!-- Issues -->
+      <div class="card">
+        <div class="card-title">⚠ Issues Detected</div>
+        <ul class="issue-list" id="issueList">
+          <li style="color:var(--muted);font-size:13px;padding:8px 0">No issues found</li>
+        </ul>
+      </div>
+
+      <!-- Recommendations -->
+      <div class="card">
+        <div class="card-title">✓ Recommendations</div>
+        <ul class="rec-list" id="recList">
+          <li style="color:var(--muted);font-size:13px;padding:8px 0">No recommendations</li>
+        </ul>
+      </div>
+
+    </div>
+
+    <!-- Action buttons -->
+    <div class="action-row">
+      <button class="btn-report" onclick="downloadReport()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Download Report
+      </button>
+      <button class="btn-new" onclick="newScan()">← Scan Another</button>
+    </div>
+
+  </div>
+
+  <!-- History -->
+  <div class="history-section">
+    <div class="section-header">
+      <div class="section-title">Scan History</div>
+    </div>
+    <div class="history-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>URL</th>
+            <th>Risk Level</th>
+            <th>Score</th>
+            <th>Scanned At</th>
+          </tr>
+        </thead>
+        <tbody id="historyBody">
+          <tr><td colspan="4" class="empty-history">No scans yet — run your first scan above</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<footer>TLS GUARDIAN &nbsp;·&nbsp; HACKATHON BUILD &nbsp;·&nbsp; CERTIFICATE SECURITY INTELLIGENCE</footer>
+
+<script>
+/* ─────────────────────────────────────────
+   SHARED STATE
+───────────────────────────────────────── */
+let currentData = null;
+
+/* ─────────────────────────────────────────
+   DUMMY DATA  (use this until backend ready)
+   When backend is ready:
+     1. Comment out the DUMMY block below
+     2. Uncomment the fetch() block in scanSite()
+───────────────────────────────────────── */
+const DUMMY = {
+  url: "example.com",
+  expiry: "2026-05-10",
+  issuer: "Let's Encrypt Authority X3",
+  signature_algo: "SHA-1",
+  tls_version: "TLS 1.0",
+  trust_status: "Self-Signed",
+  risk_score: 78,
+  risk_level: "HIGH",
+  issues: [
+    "Weak signature algorithm detected (SHA-1)",
+    "Outdated TLS version in use (1.0)",
+    "Certificate is self-signed — untrusted",
+    "Certificate expiring within 45 days"
+  ],
+  recommendations: [
+    "Upgrade signature algorithm to SHA-256 or higher",
+    "Enforce TLS 1.2 or TLS 1.3 — disable 1.0 and 1.1",
+    "Replace self-signed cert with a CA-issued certificate",
+    "Renew certificate before expiry date"
+  ]
+};
+
+/* ─────────────────────────────────────────
+   LOADER MESSAGES
+───────────────────────────────────────── */
+const LOADER_STEPS = [
+  "Resolving hostname...",
+  "Initiating TLS handshake...",
+  "Fetching certificate chain...",
+  "Parsing cryptographic details...",
+  "Running security analysis...",
+  "Calculating risk score..."
+];
+
+let loaderTimer = null;
+const TOTAL_LOGS = 6;
+
+function startLoader() {
+  document.getElementById("scannerBox").style.display = "block";
+  document.getElementById("scanProgress").style.width = "0%";
+
+  // reset all lines
+  for (let i = 0; i < TOTAL_LOGS; i++) {
+    const el = document.getElementById("log" + i);
+    el.className = "log-line";
+    el.querySelector(".log-icon").textContent = "⬡";
+  }
+
+  let step = 0;
+  loaderTimer = setInterval(() => {
+    if (step < TOTAL_LOGS) {
+      // mark previous done
+      if (step > 0) {
+        const prev = document.getElementById("log" + (step - 1));
+        prev.className = "log-line done";
+        prev.querySelector(".log-icon").textContent = "✓";
+      }
+      // activate current
+      const cur = document.getElementById("log" + step);
+      cur.className = "log-line active";
+      cur.querySelector(".log-icon").textContent = "▶";
+
+      // update progress bar
+      document.getElementById("scanProgress").style.width =
+        ((step + 1) / TOTAL_LOGS * 85) + "%";
+
+      step++;
+    }
+  }, 400);
+}
+
+function stopLoader() {
+  clearInterval(loaderTimer);
+  // mark all done
+  for (let i = 0; i < TOTAL_LOGS; i++) {
+    const el = document.getElementById("log" + i);
+    el.className = "log-line done";
+    el.querySelector(".log-icon").textContent = "✓";
+  }
+  document.getElementById("scanProgress").style.width = "100%";
+  setTimeout(() => {
+    document.getElementById("scannerBox").style.display = "none";
+  }, 400);
+}
+/* ─────────────────────────────────────────
+   MAIN SCAN FUNCTION
+───────────────────────────────────────── */
+function showError(message) {
+  document.getElementById("resultSection").style.display = "none";
+  
+  let box = document.getElementById("errorBox");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "errorBox";
+    box.style.cssText = `
+      background: #1A0A0A;
+      border: 1px solid rgba(255,75,75,0.4);
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 20px;
+      color: #FF4B4B;
+      font-family: var(--mono);
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    `;
+    document.querySelector("main").insertBefore(box, document.getElementById("loader"));
+  }
+
+  box.innerHTML = `<span style="font-size:18px">⚠</span> <span>${message}</span>`;
+  box.style.display = "flex";
+
+  setTimeout(() => { box.style.display = "none"; }, 5000);
+}
+async function scanSite() {
+  const rawUrl = document.getElementById("urlInput").value.trim();
+  if (!rawUrl) {
+    document.getElementById("urlInput").focus();
+    document.getElementById("urlInput").style.borderColor = "var(--high)";
+    setTimeout(() => document.getElementById("urlInput").style.borderColor = "", 1500);
+    return;
+  }
+
+  const url = rawUrl.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+
+  const scanBtn = document.getElementById("scanBtn");
+  scanBtn.disabled = true;
+
+  document.getElementById("resultSection").style.display = "none";
+  startLoader();
+  try {
+
+    /* ── REAL BACKEND CALL ──────────────────
+       Uncomment this block when backend is ready.
+       Comment out the DUMMY block below it.
+    ─────────────────────────────────────── */
+    const res = await fetch("http://localhost:5000/scan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok || data.error) {
+      // Show a proper "INVALID / UNREACHABLE" result card instead of crash
+      displayInvalidResult(url, data.error || "Could not reach host");
+    } else {
+      currentData = data;
+      displayResult(data);
+      loadHistory();
+    }
+
+  } catch (err) {
+    stopLoader();
+    
+    scanBtn.disabled = false;
+    showError(err.message);
+  } finally {
+    stopLoader();
+    
+  }
+}
+
+/* ─────────────────────────────────────────
+   DISPLAY RESULTS
+───────────────────────────────────────── */
+/* ─────────────────────────────────────────
+   DISPLAY INVALID / UNREACHABLE RESULT
+───────────────────────────────────────── */
+function displayInvalidResult(url, reason) {
+  const banner = document.getElementById("riskBanner");
+  banner.className = "risk-banner high";
+  document.getElementById("riskNum").textContent = "!";
+  document.getElementById("riskLevelText").textContent = "INVALID / UNREACHABLE";
+  document.getElementById("riskUrl").textContent = url;
+
+  setTimeout(() => {
+    document.getElementById("riskFill").style.width = "100%";
+  }, 100);
+
+  document.getElementById("cIssuer").textContent = "—";
+  document.getElementById("cIssuer").className = "cert-val";
+  document.getElementById("cSig").textContent = "—";
+  document.getElementById("cSig").className = "cert-val";
+  document.getElementById("cTls").textContent = "—";
+  document.getElementById("cTls").className = "cert-val";
+  document.getElementById("cTrust").textContent = "Unverified";
+  document.getElementById("cTrust").className = "cert-val bad";
+
+  document.getElementById("cExpiry").textContent = "—";
+  document.getElementById("cExpirySub").textContent = "Could not fetch certificate";
+  document.getElementById("cExpiry").style.color = "var(--high)";
+  document.getElementById("countdownDot").style.background = "var(--high)";
+  document.getElementById("countdownText").textContent = "UNREACHABLE";
+  document.getElementById("countdownText").style.color = "var(--high)";
+
+  document.getElementById("issueList").innerHTML = `
+    <li class="issue-item"><div class="issue-dot"></div><span>${reason}</span></li>
+  `;
+
+  document.getElementById("recList").innerHTML = `
+    <li class="rec-item"><span class="rec-check">→</span><span>Check if the domain exists and is publicly accessible</span></li>
+    <li class="rec-item"><span class="rec-check">→</span><span>Make sure the URL has no typos</span></li>
+    <li class="rec-item"><span class="rec-check">→</span><span>Ensure the site supports HTTPS on port 443</span></li>
+  `;
+
+  document.getElementById("resultSection").style.display = "block";
+  document.getElementById("resultSection").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function displayResult(data) {
+  const level = (data.risk_level || "LOW").toLowerCase();
+
+  /* Risk banner */
+  const banner = document.getElementById("riskBanner");
+  banner.className = "risk-banner " + level;
+  document.getElementById("riskNum").textContent = data.risk_score;
+  document.getElementById("riskLevelText").textContent = data.risk_level + " RISK";
+  document.getElementById("riskUrl").textContent = data.url;
+
+  /* Animate meter */
+  setTimeout(() => {
+    document.getElementById("riskFill").style.width = data.risk_score + "%";
+  }, 100);
+
+  /* Certificate details */
+  document.getElementById("cIssuer").textContent = data.issuer || "Unknown";
+  document.getElementById("cIssuer").className =
+    "cert-val" + (data.issuer && data.issuer.toLowerCase().includes("self") ? " bad" : "");
+
+  const sig = data.signature || "Unknown";
+  document.getElementById("cSig").textContent = sig;
+  document.getElementById("cSig").className =
+    "cert-val" + (/sha-?1|md5/i.test(sig) ? " bad" : " good");
+
+  const tls = data.tls_version || "Unknown";
+  document.getElementById("cTls").textContent = tls;
+  document.getElementById("cTls").className =
+    "cert-val" + (/1\.0|1\.1|ssl/i.test(tls) ? " bad" : /1\.3/i.test(tls) ? " good" : " warn");
+
+  const trust = data.trust_status || "Trusted";
+  document.getElementById("cTrust").textContent = trust;
+  document.getElementById("cTrust").className =
+    "cert-val" + (trust.toLowerCase().includes("self") ? " bad" : " good");
+
+  /* Expiry */
+  document.getElementById("cExpiry").textContent = data.expiry || "—";
+
+  if (data.expiry) {
+    const expDate = new Date(data.expiry);
+    const now     = new Date();
+    const diffMs  = expDate - now;
+    const diffDay = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+
+    if (diffMs < 0) {
+      document.getElementById("cExpirySub").textContent = "Certificate has expired";
+      document.getElementById("cExpiry").style.color = "var(--high)";
+      document.getElementById("countdownDot").style.background = "var(--high)";
+      document.getElementById("countdownText").textContent = "EXPIRED";
+      document.getElementById("countdownText").style.color = "var(--high)";
+    } else if (diffDay <= 30) {
+      document.getElementById("cExpirySub").textContent = diffDay + " days remaining";
+      document.getElementById("cExpiry").style.color = "var(--med)";
+      document.getElementById("countdownDot").style.background = "var(--med)";
+      document.getElementById("countdownText").textContent = "EXPIRING SOON";
+      document.getElementById("countdownText").style.color = "var(--med)";
+    } else {
+      document.getElementById("cExpirySub").textContent = diffDay + " days remaining";
+      document.getElementById("cExpiry").style.color = "var(--low)";
+      document.getElementById("countdownDot").style.background = "var(--low)";
+      document.getElementById("countdownText").textContent = "VALID";
+      document.getElementById("countdownText").style.color = "var(--low)";
+    }
+  }
+
+  /* Issues */
+  const issues = data.issues || [];
+  document.getElementById("issueList").innerHTML = issues.length
+    ? issues.map(i => `<li class="issue-item"><div class="issue-dot"></div><span>${i}</span></li>`).join("")
+    : `<li style="color:var(--low);font-size:13px;padding:8px 0">✓ No issues detected</li>`;
+
+  /* Recommendations */
+  const recs = data.recommendations || [];
+  document.getElementById("recList").innerHTML = recs.length
+    ? recs.map(r => `<li class="rec-item"><span class="rec-check">→</span><span>${r}</span></li>`).join("")
+    : `<li style="color:var(--muted);font-size:13px;padding:8px 0">No recommendations</li>`;
+
+  /* Show section */
+  document.getElementById("resultSection").style.display = "block";
+  document.getElementById("resultSection").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+/* ─────────────────────────────────────────
+   DOWNLOAD REPORT
+───────────────────────────────────────── */
+function downloadReport() {
+  if (!currentData) return;
+
+  const d = currentData;
+  const now = new Date().toLocaleString();
+  const sep = "═".repeat(54);
+
+  const report = [
+    sep,
+    "  TLS GUARDIAN — SECURITY SCAN REPORT",
+    sep,
+    "",
+    `  Generated   : ${now}`,
+    `  Target URL  : ${d.url}`,
+    "",
+    sep,
+    "  RISK ASSESSMENT",
+    sep,
+    `  Risk Score  : ${d.risk_score} / 100`,
+    `  Risk Level  : ${d.risk_level}`,
+    "",
+    sep,
+    "  CERTIFICATE DETAILS",
+    sep,
+    `  Expiry Date : ${d.expiry || "—"}`,
+    `  Issuer      : ${d.issuer || "—"}`,
+    `  Signature   : ${d.signature || "—"}`,
+    `  TLS Version : ${d.tls_version || "—"}`,
+    `  Trust       : ${d.trust_status || "—"}`,
+    "",
+    sep,
+    "  ISSUES DETECTED (" + (d.issues || []).length + ")",
+    sep,
+    ...(d.issues || []).map((i, n) => `  ${n+1}. ${i}`),
+    "",
+    sep,
+    "  RECOMMENDATIONS",
+    sep,
+    ...(d.recommendations || []).map((r, n) => `  ${n+1}. ${r}`),
+    "",
+    sep,
+    "  TLS Guardian — Certificate Security Intelligence",
+    sep,
+    ""
+  ].join("\n");
+
+  const blob = new Blob([report], { type: "text/plain" });
+  const a    = document.createElement("a");
+  a.href     = URL.createObjectURL(blob);
+  a.download = `tls-report-${d.url}-${Date.now()}.txt`;
+  a.click();
+}
+
+/* ─────────────────────────────────────────
+   LOAD HISTORY
+───────────────────────────────────────── */
+async function loadHistory() {
+  try {
+    const res  = await fetch("http://localhost:5000/history");
+    const rows = await res.json();
+
+    if (!rows || rows.length === 0) return;
+
+    document.getElementById("historyBody").innerHTML = rows.map(row => {
+      const lvl = (row.risk_level || "low").toLowerCase();
+      return `
+        <tr>
+          <td style="font-family:var(--mono)">${row.url || "—"}</td>
+          <td><span class="badge ${lvl}">${(row.risk_level || "—").toUpperCase()}</span></td>
+          <td style="font-family:var(--mono)">${row.risk_score ?? "—"}</td>
+          <td style="color:var(--muted);font-size:12px">${row.scan_time || "—"}</td>
+        </tr>`;
+    }).join("");
+
+  } catch {
+    /* Backend not ready — silently skip, no crash */
+  }
+}
+
+/* ─────────────────────────────────────────
+   NEW SCAN
+───────────────────────────────────────── */
+function newScan() {
+  document.getElementById("resultSection").style.display = "none";
+  document.getElementById("urlInput").value = "";
+  document.getElementById("urlInput").focus();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+/* ─────────────────────────────────────────
+   INIT
+───────────────────────────────────────── */
+if (!res.ok || data.error) {
+      displayInvalidResult(url, data.error || "Could not reach host");
+      loadHistory();
+    } else {
+      currentData = data;
+      displayResult(data);
+      loadHistory();
+    }
+</script>
+</body>
+</html>
